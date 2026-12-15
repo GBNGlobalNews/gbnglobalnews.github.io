@@ -46,6 +46,17 @@ def card_html(slug, title, img, cname, desc):
             f'<p class="kicker">{html.escape(cname)}</p><h3>{html.escape(title)}</h3>'
             f'<p>{html.escape(desc)}</p></a></article>')
 
+def strip_stale(path, slug, title):
+    # Remove a listing entry for this article if it carries a wrong title
+    # (e.g. the filename), so it can be re-added correctly below.
+    if not path.exists():
+        return
+    s = path.read_text()
+    if slug in s and html.escape(title) not in s:
+        s = re.sub(r'<a class="latest-item" href="' + re.escape(slug) + r'">.*?</a>', "", s, flags=re.S)
+        s = re.sub(r'<article class="card"><a href="' + re.escape(slug) + r'">.*?</article>', "", s, flags=re.S)
+        path.write_text(s)
+
 def insert_after(path, marker, snippet, slug):
     if not path.exists():
         return False
@@ -56,6 +67,8 @@ def insert_after(path, marker, snippet, slug):
     return True
 
 def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
+    strip_stale(ROOT / "index.html", slug, title)
+    strip_stale(ROOT / f"{cslug}.html", slug, title)
     # Homepage Latest News (with the Facebook image as a thumbnail).
     latest = (f'<a class="latest-item" href="{slug}">'
               f'<img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy" '
@@ -67,9 +80,9 @@ def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
     if index.exists():
         s = index.read_text()
         anchor = 'id="live-coverage"'
-        if slug not in s and anchor in s:
+        if anchor in s:
             head, tail = s.split(anchor, 1)
-            if '<div class="grid">' in tail:
+            if slug not in tail and '<div class="grid">' in tail:
                 tail = tail.replace('<div class="grid">', '<div class="grid">' + card_html(slug, title, img, cname, desc), 1)
                 index.write_text(head + anchor + tail)
     # Section page card grid.
@@ -77,37 +90,42 @@ def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
 
 def backfill_existing():
     # Repair already-synced articles (truncated titles, missing hero image)
-    # and add any that are missing from homepage / section listings.
+    # and add any missing from homepage / section listings. Handles both the
+    # original simple template and the current article template.
     found = []
     for p in sorted(ROOT.glob("*.html"), reverse=True):
         s = p.read_text()
-        if "Watch on Facebook" not in s:
+        if "Watch on Facebook" not in s and "View original GBN post" not in s:
             continue
         img_m = re.search(r'property="og:image" content="([^"]+)"', s)
         img = html.unescape(img_m.group(1)) if img_m else "og-image.jpg"
-        body_m = re.search(r'<div class="article-body">\s*<p>(.*?)</p>', s, re.S)
-        first = html.unescape(re.sub(r"<[^>]+>", "", body_m.group(1))) if body_m else p.stem
+        body_m = (re.search(r'<div class="article-body">\s*<p>(.*?)</p>', s, re.S)
+                  or re.search(r'<img[^>]+>\s*<p>(.*?)</p>', s, re.S)
+                  or re.search(r'name="description" content="([^"]+)"', s))
+        first = html.unescape(re.sub(r"<[^>]+>", "", body_m.group(1))) if body_m else p.stem.replace("-", " ")
         title = clean_title(first)
         kick_m = re.search(r'<p class="kicker">([^<]+)</p>', s)
-        kicker = html.unescape(kick_m.group(1)).strip() if kick_m else "WORLD"
+        kicker = html.unescape(kick_m.group(1)).strip() if kick_m else "World"
         cslug = SECTION_BY_KICKER.get(kicker.upper(), "world")
-        date_m = re.search(r"<time>([^<]+)</time>", s)
-        date_label = date_m.group(1).split("\u2022")[0].strip() if date_m else ""
+        cname = next((n for sl, n, _ in CATS if sl == cslug), "World")
+        iso_m = re.search(r"(\d{4}-\d{2}-\d{2})", s)
+        time_m = re.search(r"<time>([^<]+)</time>", s)
         try:
-            short_date = datetime.datetime.strptime(date_label, "%d %B %Y").strftime("%-d %b %Y")
-        except ValueError:
-            short_date = date_label
+            short_date = datetime.date.fromisoformat(iso_m.group(1)).strftime("%-d %b %Y") if iso_m else datetime.datetime.strptime(time_m.group(1).split("\u2022")[0].strip(), "%d %B %Y").strftime("%-d %b %Y")
+        except Exception:
+            short_date = ""
         new = re.sub(r"<title>.*?</title>", f"<title>{html.escape(title)} | GBN</title>", s, count=1, flags=re.S)
         new = re.sub(r"<h1>.*?</h1>", f"<h1>{html.escape(title)}</h1>", new, count=1, flags=re.S)
         new = re.sub(r'(property="og:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
         new = re.sub(r'(name="twitter:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
-        if 'class="article-hero"' not in new:
+        new = re.sub(r'(<img src="' + re.escape(html.escape(img, quote=True)) + r'" alt=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
+        if "<img" not in new.split("Watch on Facebook")[0]:
             hero = f'<div class="article-hero"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" style="width:100%;height:auto;display:block"></div>'
-            new = new.replace('<div class="article-body">', hero + '<div class="article-body">', 1)
+            new = new.replace('<div class="article-body">', hero + '<div class="article-body">', 1) if '<div class="article-body">' in new else new.replace("</h1>", "</h1>" + hero, 1)
         if new != s:
             p.write_text(new)
             print("repaired", p.name)
-        found.append((p.name, title, img, cslug, kicker.title(), excerpt(first), short_date))
+        found.append((p.name, title, img, cslug, cname, excerpt(first), short_date))
     for slug, title, img, cslug, cname, desc, short_date in found:
         add_to_listings(slug, title, img, cslug, cname, desc, short_date)
 
