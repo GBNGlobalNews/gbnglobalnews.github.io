@@ -199,3 +199,10 @@ main{max-width:1240px;margin:0 auto;padding:26px 20px 56px}
 .gbn-chrome-footer a{color:#fff}
 @media(max-width:900px){.gbn-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.gbn-logo{font-size:38px}.gbn-brand{display:none}.gbn-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gbn-nav::-webkit-scrollbar{display:none}.gbn-latest{flex-direction:column;margin:14px 12px;padding:0}.gbn-latest-label{flex:none;padding:16px 20px;font-size:22px}.gbn-latest-card{flex-basis:280px;grid-template-columns:92px minmax(0,1fr)}.gbn-latest-card img{width:92px;height:68px}.gbn-more-grid{grid-template-columns:1fr}}
+
+main:has(>h1){max-width:900px;margin:0 auto;padding:26px 20px 10px}
+main:has(>h1) img{max-width:100%;height:auto;border-radius:12px}
+@media(max-width:640px){main:has(>h1){padding:20px 16px 8px}main:has(>h1) h1{font-size:32px;line-height:1.15}}
+
+
+
