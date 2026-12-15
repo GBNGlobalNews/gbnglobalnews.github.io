@@ -143,9 +143,9 @@ def backfill_existing():
             short_date = ""
         new = re.sub(r"<title>.*?</title>", f"<title>{html.escape(title)} | GBN</title>", s, count=1, flags=re.S)
         new = re.sub(r"<h1>.*?</h1>", f"<h1>{html.escape(title)}</h1>", new, count=1, flags=re.S)
-        new = re.sub(r'(property="og:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
-        new = re.sub(r'(name="twitter:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
-        new = re.sub(r'(<img src="' + re.escape(html.escape(img, quote=True)) + r'" alt=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
+        new = re.sub(r'(property="og:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(1), new, count=1)
+        new = re.sub(r'(name="twitter:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(1), new, count=1)
+        new = re.sub(r'(<img src="' + re.escape(html.escape(img, quote=True)) + r'" alt=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(1), new, count=1)
         if "<img" not in new.split("Watch on Facebook")[0]:
             hero = f'<div class="article-hero"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" style="width:100%;height:auto;display:block"></div>'
             new = new.replace('<div class="article-body">', hero + '<div class="article-body">', 1) if '<div class="article-body">' in new else new.replace("</h1>", "</h1>" + hero, 1)
@@ -290,3 +290,30 @@ if _index.exists():
         _s = _s[:_start] + _seg + _s[_end:]
     _index.write_text(_s)
     print("updated homepage section blocks")
+# Image audit fix: replace GBN-logo placeholders with each story's real
+# image, add missing Latest thumbnails, eager-load, and add an onerror
+# fallback so no image ever renders blank.
+_STORY_IMG = {"jfk-plane-collision.html": "hero-jfk.jpg", "trump-g20-ukraine.html": "hero-g20.jpg",
+              "supreme-court-ten-commandments.html": "hero-court.jpg", "warren-buffett-employees.html": "hero-economy.jpg"}
+_TITLE_IMG = {"two planes collide": "hero-jfk.jpg", "trump tells g20": "hero-g20.jpg",
+              "supreme court lets": "hero-court.jpg", "warren buffett leaves": "hero-economy.jpg"}
+for _f in ROOT.glob("*.html"):
+    _h = _f.read_text()
+    _orig = _h
+    def _fix_placeholder(m):
+        _alt = html.unescape(m.group(1)).lower()
+        for _k, _v in _TITLE_IMG.items():
+            if _k in _alt:
+                return f'<img src="{_v}" alt="{m.group(1)}"'
+        return m.group(0)
+    _h = re.sub(r'<img src="og-image\.jpg" alt="([^"]*)"', lambda m: _fix_placeholder(type("M", (), {"group": lambda self, i, m=m: m.group(i)})()), _h)
+    if _f.name in _STORY_IMG:
+        _h = _h.replace('<img src="og-image.jpg"', f'<img src="{_STORY_IMG[_f.name]}"', 1)
+    for _file, _img in _STORY_IMG.items():
+        _h = re.sub(r'(<a class="latest-item" href="' + re.escape(_file) + r'">)(?!<img)', r'\1<img src="' + _img + r'" alt="" loading="eager">', _h)
+        _h = re.sub(r'(<article class="live-item">)<img src="og-image\.jpg"[^>]*>(<div><span class="live-badge">[^<]*</span><h3><a href="' + re.escape(_file) + r'")', r'\1<img src="' + _img + r'" alt="" loading="eager">\2', _h)
+    _h = _h.replace('loading="lazy"', 'loading="eager"')
+    _h = re.sub(r'(<img src="https://scontent[^"]+"(?![^>]*onerror)[^>]*?)>', r"\1 onerror=\"this.onerror=null;this.src='og-image.jpg'\">", _h)
+    if _h != _orig:
+        _f.write_text(_h)
+        print("fixed images in", _f.name)
