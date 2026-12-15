@@ -227,3 +227,18 @@ if _index.exists():
     _s = re.sub(r'data-slide="\d+"', lambda m: f'data-slide="{next(_counter)}"', _s)
     _index.write_text(_s)
     print("deduplicated homepage listings")
+# Homepage cleanup: dedupe Latest regardless of attribute order and
+# drop clutter sections that repeat the same stories.
+if _index.exists():
+    _s = _index.read_text()
+    _seen = set()
+    for _m in list(re.finditer(r'<a[^>]*class="latest-item"[^>]*>.*?</a>', _s, re.S)):
+        _key = " ".join(_norm(_m.group(0)).split()[-8:])
+        if _key in _seen:
+            _s = _s.replace(_m.group(0), "", 1)
+        else:
+            _seen.add(_key)
+    for _heading in ["Shorts", "Recommended for You", "Most Read", "World Politics", "Canada", "Australia", "Singapore &amp; Malaysia", "GBN Economy &amp; Tech"]:
+        _s = re.sub(r'<section[^>]*>(?:(?!</section>).)*?<h2>' + re.escape(_heading) + r'</h2>(?:(?!</section>).)*?</section>', "", _s, flags=re.S)
+    _index.write_text(_s)
+    print("cleaned homepage sections")
