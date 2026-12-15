@@ -359,3 +359,11 @@ if _index.exists():
         _s = _s[:_track_m.start(1)] + _track + _s[_track_m.end(1):]
         _index.write_text(_s)
         print("removed Latest items without images")
+# Drop remaining text-only Latest anchors (no thumbnail) anywhere in index.
+if _index.exists():
+    _s = _index.read_text()
+    for _m in list(re.finditer(r'<a[^>]*href="[^"]+\.html"[^>]*>\s*<time>.*?</a>', _s, re.S)):
+        if '<img' not in _m.group(0):
+            _s = _s.replace(_m.group(0), "", 1)
+    _index.write_text(_s)
+    print("dropped text-only Latest items")
