@@ -390,3 +390,57 @@ if _index.exists():
         _s = re.sub(r'<a[^>]*href="' + _slug + r'[.]html"[^>]*>(?:(?!</a>|<img).)*?LIVE(?:(?!</a>|<img).)*?</a>', '', _s, flags=re.S)
     _index.write_text(_s)
     print('meta repair and legacy Latest removal done')
+# Full site experience on every article page (existing + future synced):
+# header with GBN logo to homepage, section nav, Latest News cards,
+# More from GBN related section and footer. Idempotent via markers.
+_NON_ARTICLE = {'index.html','us-new-york.html','uk.html','canada.html','australia.html','singapore-malaysia.html','world.html','economy-tech.html','about.html','contact.html','privacy.html','terms.html','editorial-policy.html'}
+_NAV = [('us-new-york.html','US &amp; New York'),('uk.html','UK'),('canada.html','Canada'),('australia.html','Australia'),('singapore-malaysia.html','Singapore &amp; Malaysia'),('world.html','World'),('economy-tech.html','Economy &amp; Tech')]
+def _esc(t):
+    return t.replace('&','&amp;').replace('<','&lt;').replace(chr(34),'&quot;')
+_arts = []
+for _p in sorted(ROOT.glob('*.html')):
+    if _p.name in _NON_ARTICLE:
+        continue
+    _s = _p.read_text()
+    _tm = re.search(r'<title>(.*?)</title>', _s, re.S)
+    _title = re.sub(r'\s*[|]\s*GBN[^|]*$', '', _tm.group(1)).strip() if _tm else _p.stem
+    _im = re.search(r'property="og:image" content="([^"]+)"', _s) or re.search(r'<img[^>]+src="([^"]+)"', _s)
+    _arts.append((_p.name, _title, _im.group(1) if _im else 'og-image.jpg'))
+_PRI = ['breaking-news-gbn-global-update.html','dangerous-ai-incident-could-be-weeks-away-warns-pm-uk-prime-minister-a.html','the-ai-hackpocalypse-is-coming-for-you-here-s-how-to-get-ready-keep-ca.html','death-sentence-for-the-man-who-directed-robberies-from-behind-bars-yuk.html','jfk-plane-collision.html']
+_arts.sort(key=lambda a: _PRI.index(a[0]) if a[0] in _PRI else 99)
+def _cards(items, cls):
+    return ''.join('<a class="' + cls + '" href="' + n + '"><img src="' + _esc(i) + '" alt="' + _esc(t) + '" loading="lazy" onerror="this.src=\'og-image.jpg\'"><span>' + _esc(t) + '</span></a>' for n, t, i in items)
+_nav_html = ''.join('<a href="' + h + '">' + label + '</a>' for h, label in _NAV)
+_header = '<header class="gbn-chrome-header"><div class="gbn-chrome-inner"><a class="gbn-logo" href="index.html" aria-label="GBN homepage">GBN<span>.</span></a><span class="gbn-brand">GLOBAL BROADCAST NEWS</span><a class="gbn-home" href="index.html">Home</a></div><nav class="gbn-nav" aria-label="Sections">' + _nav_html + '</nav></header>'
+_footer = '<footer class="gbn-chrome-footer"><a class="gbn-logo" href="index.html">GBN<span>.</span></a><nav class="gbn-nav" aria-label="Sections">' + _nav_html + '</nav><p><a href="about.html">About</a> · <a href="contact.html">Contact</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p><p>© GBN — Global Broadcast News</p></footer>'
+for _name, _title, _img in _arts:
+    _p = ROOT / _name
+    _s = _p.read_text()
+    _s = re.sub(r'<!--GBN-CHROME-TOP-->.*?<!--/GBN-CHROME-TOP-->', '', _s, flags=re.S)
+    _s = re.sub(r'<!--GBN-CHROME-BOTTOM-->.*?<!--/GBN-CHROME-BOTTOM-->', '', _s, flags=re.S)
+    _others = [a for a in _arts if a[0] != _name]
+    _latest = '<!--GBN-CHROME-TOP--><section class="gbn-latest" aria-label="Latest News"><div class="gbn-latest-label">Latest News</div><div class="gbn-latest-track">' + _cards(_others[:6], 'gbn-latest-card') + '</div></section><!--/GBN-CHROME-TOP-->'
+    if 'class="site-header"' in _s:
+        if '<main' in _s:
+            _s = re.sub(r'<main\b', lambda m: _latest + m.group(0), _s, count=1)
+        else:
+            _s = _s.replace('</header>', '</header>' + _latest, 1)
+    else:
+        _top = '<!--GBN-CHROME-TOP-->' + _header + _latest.split('<!--GBN-CHROME-TOP-->',1)[1]
+        _s = re.sub(r'(<body[^>]*>)', lambda m: m.group(1) + _top, _s, count=1)
+    _more_items = _others[4:8] if len(_others) > 5 else _others[:4]
+    _more = '<!--GBN-CHROME-BOTTOM--><section class="gbn-more" aria-label="More from GBN"><h2>More from GBN</h2><div class="gbn-more-grid">' + _cards(_more_items, 'gbn-more-card') + '</div></section>'
+    if 'class="site-footer"' in _s or '<footer' in _s:
+        _bottom = _more + '<!--/GBN-CHROME-BOTTOM-->'
+        _s = re.sub(r'<footer\b', lambda m: _bottom + m.group(0), _s, count=1)
+    else:
+        _bottom = _more + _footer + '<!--/GBN-CHROME-BOTTOM-->'
+        _s = _s.replace('</body>', _bottom + '</body>', 1) if '</body>' in _s else _s + _bottom
+    if 'name="viewport"' not in _s and '<head>' in _s:
+        _s = _s.replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">', 1)
+    if 'style.css' not in _s and '</head>' in _s:
+        _s = _s.replace('</head>', '<link rel="stylesheet" href="style.css?v=20261215-14"></head>', 1)
+    else:
+        _s = re.sub(r'style\.css(\?v=[^"]*)?', 'style.css?v=20261215-14', _s, count=1)
+    _p.write_text(_s)
+print('article site chrome applied to', len(_arts), 'articles')
