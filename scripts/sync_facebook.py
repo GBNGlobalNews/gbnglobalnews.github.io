@@ -471,3 +471,16 @@ print('article stylesheet version bumped')
 
 
 
+
+for _p in ROOT.glob('*.html'):
+    _s = _p.read_text()
+    _n = _s.replace('hero-jfk.jpg', 'gbn-jfk.svg')
+    if _n != _s:
+        _p.write_text(_n)
+print('JFK graphic applied')
+
+
+
+
+
+
