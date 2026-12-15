@@ -211,3 +211,10 @@ main:has(>h1){max-width:900px!important;width:auto!important;margin:0 auto!impor
 @media(max-width:640px){main:has(>h1){padding-left:16px!important;padding-right:16px!important}}
 
 
+/* Homepage fix: no overlap, full images, short titles, no repeated excerpt */
+.hero{align-items:start}.lead,.side,.card,.latest-item{min-width:0;overflow:hidden}
+.lead img,.card img,.side-item img,.latest-item img,.gbn-more-card img{object-fit:contain!important;background:#07122e}
+.lead h1,.lead h2,.card h3,.side-item h3,.latest-item strong,.latest-item h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card p,.side-item p{display:none!important}
+.card h3{font-size:19px;line-height:1.25}.lead h1,.lead h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08}
+@media(max-width:900px){.hero{grid-template-columns:1fr}.side{margin-top:18px}}
