@@ -347,3 +347,15 @@ if _index.exists():
         _s = re.sub(r'<a href="' + re.escape(_file) + r'"><time>', f'<a class="latest-item" href="{_file}"><img src="{_img}" alt="" loading="eager"><span class="latest-date">', _s)
     _index.write_text(_s)
     print("added legacy Latest thumbnails")
+# Remove legacy Latest duplicates that have no thumbnail image.
+if _index.exists():
+    _s = _index.read_text()
+    _track_m = re.search(r'<div class="latest-track">(.*?)</div></section>', _s, re.S)
+    if _track_m:
+        _track = _track_m.group(1)
+        for _m in list(re.finditer(r'<a[^>]*href="[^"]+\.html"[^>]*>.*?</a>', _track, re.S)):
+            if '<img' not in _m.group(0):
+                _track = _track.replace(_m.group(0), "", 1)
+        _s = _s[:_track_m.start(1)] + _track + _s[_track_m.end(1):]
+        _index.write_text(_s)
+        print("removed Latest items without images")
