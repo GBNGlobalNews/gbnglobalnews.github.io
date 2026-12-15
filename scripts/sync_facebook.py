@@ -444,3 +444,10 @@ for _name, _title, _img in _arts:
         _s = re.sub(r'style\.css(\?v=[^"]*)?', 'style.css?v=20261215-14', _s, count=1)
     _p.write_text(_s)
 print('article site chrome applied to', len(_arts), 'articles')
+# Founding articles: replace gradient-only hero images with GBN own drawn graphics.
+for _p in ROOT.glob('*.html'):
+    _s = _p.read_text()
+    _n = _s.replace('hero-court.jpg', 'gbn-court.svg').replace('hero-g20.jpg', 'gbn-g20.svg').replace('hero-economy.jpg', 'gbn-economy.svg')
+    if _n != _s:
+        _p.write_text(_n)
+print('founding article graphics applied')
