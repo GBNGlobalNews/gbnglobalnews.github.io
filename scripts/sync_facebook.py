@@ -79,11 +79,11 @@ def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
     index = ROOT / "index.html"
     if index.exists():
         s = index.read_text()
-        anchor = '<section class="section" id="live-coverage">'
+        anchor = '<h2>Live Coverage</h2>'
         if anchor in s:
             head, tail = s.split(anchor, 1)
-            if ('<article class="card"><a href="' + slug + '">') not in tail and '<div class="grid">' in tail:
-                tail = tail.replace('<div class="grid">', '<div class="grid">' + card_html(slug, title, img, cname, desc), 1)
+            if ('<h3><a href="' + slug + '">') not in tail and '<div class="live-grid">' in tail:
+                live = f'<div class="live-item"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy"><div><span class="live-badge">\u25cf LIVE COVERAGE</span><h3><a href="{slug}">{html.escape(title)}</a></h3></div></div>'; tail = tail.replace('<div class="live-grid">', '<div class="live-grid">' + live, 1)
                 index.write_text(head + anchor + tail)
     # Section page card grid.
     insert_after(ROOT / f"{cslug}.html", '<div class="grid">', card_html(slug, title, img, cname, desc), slug)
