@@ -1,0 +1,24 @@
+name: Sync GBN Facebook to website
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/sync_facebook.py
+        env:
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      - run: |
+          git config user.name "GBN Sync"
+          git config user.email "gbn.globalbroadcastnews@gmail.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Sync GBN Facebook posts to website"
+          git push
