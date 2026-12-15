@@ -1,28 +1,162 @@
-import os,json,re,urllib.request,html,datetime,pathlib
-PAGE_ID="1455591074313352"; TOKEN=os.environ.get("FB_PAGE_TOKEN","")
-ROOT=pathlib.Path(__file__).resolve().parents[1]
-CATS=[("us-new-york","US & New York",r"#USNews|#NewYork|New York|United States|\bUSA\b"),("uk","UK",r"#UKNews|#London|London|United Kingdom|Britain"),("canada","Canada",r"#CanadaNews|Canada|Toronto"),("australia","Australia",r"#AustraliaNews|Australia|Sydney"),("singapore-malaysia","Singapore & Malaysia",r"#Singapore|#Malaysia|Singapore|Malaysia|Kuala Lumpur"),("economy-tech","Economy & Tech",r"#Tech|#Economy|economy|technology|stocks|market"),("world","World",r".*")]
+import os, json, re, urllib.request, html, datetime, pathlib
+
+PAGE_ID = "1455591074313352"
+TOKEN = os.environ.get("FB_PAGE_TOKEN", "")
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CATS = [
+    ("us-new-york", "US & New York", r"#USNews|#NewYork|New York|United States|\bUSA\b"),
+    ("uk", "UK", r"#UKNews|#London|United Kingdom|Britain|\bUK\b"),
+    ("canada", "Canada", r"#Canada|Canada|Toronto|Ottawa"),
+    ("australia", "Australia", r"#Australia|Australia|Sydney|Melbourne"),
+    ("singapore-malaysia", "Singapore & Malaysia", r"Singapore|Malaysia|Kuala Lumpur"),
+    ("economy-tech", "Economy & Tech", r"#Economy|#TechNews|economy|markets|technology|\bAI\b"),
+]
+SECTION_BY_KICKER = {
+    "US & NEW YORK": "us-new-york", "UK": "uk", "CANADA": "canada",
+    "AUSTRALIA": "australia", "SINGAPORE & MALAYSIA": "singapore-malaysia",
+    "ECONOMY & TECH": "economy-tech", "WORLD": "world",
+}
+
 def cat(text):
- for slug,name,pat in CATS:
-  if re.search(pat,text,re.I): return slug,name
- return "world","World"
-def slugify(t): return re.sub(r'[^a-z0-9]+','-',t.lower()).strip('-')[:70] or "gbn-story"
-if not TOKEN: print("FB_PAGE_TOKEN secret missing; skipping"); raise SystemExit(0)
-url=f"https://graph.facebook.com/v21.0/{PAGE_ID}/posts?fields=id,message,created_time,permalink_url,full_picture&limit=20&access_token={TOKEN}"
-data=json.load(urllib.request.urlopen(url))
-state_file=ROOT/"scripts"/"synced.json"; seen=set(json.loads(state_file.read_text())) if state_file.exists() else set()
-for post in data.get("data",[]):
- if post["id"] in seen: continue
- text=post.get("message","").strip()
- if len(text)<40: continue
- title=text.splitlines()[0][:120]; slug=slugify(title)+".html"; cslug,cname=cat(text)
- paras=''.join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p.strip())
- img=post.get("full_picture","og-image.jpg")
- page=f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta property="fb:app_id" content="1519905733368847"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)} | GBN</title><meta name="description" content="{html.escape(text[:155])}"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(text[:155])}"><meta property="og:image" content="{html.escape(img)}"><meta property="og:url" content="https://gbnglobalnews.github.io/{slug}"><link rel="stylesheet" href="style.css"></head><body><main><p class="kicker">{cname}</p><h1>{html.escape(title)}</h1><p>{post.get('created_time','')[:10]} • GBN</p><img src="{html.escape(img)}" alt="{html.escape(title)}" style="width:100%">{paras}<h2>Watch on Facebook</h2><p><a href="{html.escape(post.get('permalink_url',''))}">View original GBN post</a></p><p><a href="{cslug}.html">More {cname}</a> • <a href="https://www.facebook.com/GBNGlobalNews">Follow @GBNGlobalNews</a></p></main></body></html>"""
- (ROOT/slug).write_text(page); seen.add(post["id"]); print("published",slug,cname)
+    for slug, name, pat in CATS:
+        if re.search(pat, text, re.I):
+            return slug, name
+    return "world", "World"
+
+def slugify(t):
+    return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")[:70].strip("-") or "gbn-story"
+
+def clean_title(text):
+    # Full headline, never cut mid-word: first line, reduced to its first
+    # complete sentence when the line continues into the story body.
+    line = next((l.strip() for l in text.splitlines() if l.strip()), "GBN story")
+    line = re.sub(r"(\s+#\w+)+\s*$", "", line).strip()
+    m = re.match(r"(.{20,}?[.!?])\s+(?=[A-Z0-9\"'\u201c])", line)
+    return (m.group(1) if m else line).strip()
+
+def excerpt(text, limit=220):
+    flat = " ".join(text.split())
+    if len(flat) <= limit:
+        return flat
+    return flat[:limit].rsplit(" ", 1)[0].rstrip(",;:-") + "\u2026"
+
+def card_html(slug, title, img, cname, desc):
+    return (f'<article class="card"><a href="{slug}">'
+            f'<img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy">'
+            f'<p class="kicker">{html.escape(cname)}</p><h3>{html.escape(title)}</h3>'
+            f'<p>{html.escape(desc)}</p></a></article>')
+
+def insert_after(path, marker, snippet, slug):
+    if not path.exists():
+        return False
+    s = path.read_text()
+    if slug in s or marker not in s:
+        return False
+    path.write_text(s.replace(marker, marker + snippet, 1))
+    return True
+
+def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
+    # Homepage Latest News (with the Facebook image as a thumbnail).
+    latest = (f'<a class="latest-item" href="{slug}">'
+              f'<img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy" '
+              f'style="width:120px;height:80px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:10px">'
+              f'<span class="latest-date">{short_date} \u2022 LIVE</span> {html.escape(title)}</a>')
+    insert_after(ROOT / "index.html", '<div class="latest-track">', latest, slug)
+    # Homepage Live Coverage card grid (first grid after that heading).
+    index = ROOT / "index.html"
+    if index.exists():
+        s = index.read_text()
+        anchor = 'id="live-coverage"'
+        if slug not in s and anchor in s:
+            head, tail = s.split(anchor, 1)
+            if '<div class="grid">' in tail:
+                tail = tail.replace('<div class="grid">', '<div class="grid">' + card_html(slug, title, img, cname, desc), 1)
+                index.write_text(head + anchor + tail)
+    # Section page card grid.
+    insert_after(ROOT / f"{cslug}.html", '<div class="grid">', card_html(slug, title, img, cname, desc), slug)
+
+def backfill_existing():
+    # Repair already-synced articles (truncated titles, missing hero image)
+    # and add any that are missing from homepage / section listings.
+    found = []
+    for p in sorted(ROOT.glob("*.html"), reverse=True):
+        s = p.read_text()
+        if "Watch on Facebook" not in s:
+            continue
+        img_m = re.search(r'property="og:image" content="([^"]+)"', s)
+        img = html.unescape(img_m.group(1)) if img_m else "og-image.jpg"
+        body_m = re.search(r'<div class="article-body">\s*<p>(.*?)</p>', s, re.S)
+        first = html.unescape(re.sub(r"<[^>]+>", "", body_m.group(1))) if body_m else p.stem
+        title = clean_title(first)
+        kick_m = re.search(r'<p class="kicker">([^<]+)</p>', s)
+        kicker = html.unescape(kick_m.group(1)).strip() if kick_m else "WORLD"
+        cslug = SECTION_BY_KICKER.get(kicker.upper(), "world")
+        date_m = re.search(r"<time>([^<]+)</time>", s)
+        date_label = date_m.group(1).split("\u2022")[0].strip() if date_m else ""
+        try:
+            short_date = datetime.datetime.strptime(date_label, "%d %B %Y").strftime("%-d %b %Y")
+        except ValueError:
+            short_date = date_label
+        new = re.sub(r"<title>.*?</title>", f"<title>{html.escape(title)} | GBN</title>", s, count=1, flags=re.S)
+        new = re.sub(r"<h1>.*?</h1>", f"<h1>{html.escape(title)}</h1>", new, count=1, flags=re.S)
+        new = re.sub(r'(property="og:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
+        new = re.sub(r'(name="twitter:title" content=")[^"]*(")', lambda m: m.group(1) + html.escape(title, quote=True) + m.group(2), new, count=1)
+        if 'class="article-hero"' not in new:
+            hero = f'<div class="article-hero"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" style="width:100%;height:auto;display:block"></div>'
+            new = new.replace('<div class="article-body">', hero + '<div class="article-body">', 1)
+        if new != s:
+            p.write_text(new)
+            print("repaired", p.name)
+        found.append((p.name, title, img, cslug, kicker.title(), excerpt(first), short_date))
+    for slug, title, img, cslug, cname, desc, short_date in found:
+        add_to_listings(slug, title, img, cslug, cname, desc, short_date)
+
+if not TOKEN:
+    print("FB_PAGE_TOKEN secret missing; skipping")
+    raise SystemExit(0)
+
+url = (f"https://graph.facebook.com/v21.0/{PAGE_ID}/posts"
+       f"?fields=id,message,created_time,permalink_url,full_picture&limit=10&access_token={TOKEN}")
+data = json.load(urllib.request.urlopen(url))
+posts = data.get("data", [])
+print("Fetched", len(posts), "posts")
+state_file = ROOT / "scripts" / "synced.json"
+seen = set(json.loads(state_file.read_text())) if state_file.exists() else set()
+new_count = 0
+# Oldest first, so the newest article ends up first in every listing.
+for post in reversed(posts):
+    if post["id"] in seen:
+        continue
+    text = post.get("message", "").strip()
+    if len(text) < 40:
+        continue
+    title = clean_title(text)
+    slug = slugify(title) + ".html"
+    if (ROOT / slug).exists():
+        slug = slugify(title) + "-" + post["id"].split("_")[-1][-6:] + ".html"
+    cslug, cname = cat(text)
+    paras = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p.strip())
+    img = post.get("full_picture") or "og-image.jpg"
+    desc = excerpt(text)
+    try:
+        dt = datetime.datetime.strptime(post["created_time"], "%Y-%m-%dT%H:%M:%S%z")
+    except Exception:
+        dt = datetime.datetime.now(datetime.timezone.utc)
+    date_label = dt.strftime("%-d %B %Y")
+    short_date = dt.strftime("%-d %b %Y")
+    et, ei, ed = html.escape(title), html.escape(img, quote=True), html.escape(desc, quote=True)
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta property="fb:app_id" content="1519905733368847"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{et} | GBN</title><meta name="description" content="{ed}"><link rel="canonical" href="https://gbnglobalnews.github.io/{slug}"><link rel="icon" href="og-image.jpg"><link rel="stylesheet" href="style.css"><meta property="og:title" content="{html.escape(title, quote=True)}"><meta property="og:description" content="{ed}"><meta property="og:type" content="article"><meta property="og:url" content="https://gbnglobalnews.github.io/{slug}"><meta property="og:image" content="{ei}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{html.escape(title, quote=True)}"><meta name="twitter:description" content="{ed}"><meta name="twitter:image" content="{ei}"></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><div class="header-top"><a class="brand" href="index.html" aria-label="GBN Global Broadcast News home"><span class="logo">GB<span>N</span></span><span class="brand-name">GLOBAL BROADCAST NEWS</span></a><a class="live" href="world.html">\u25cf LIVE</a></div><nav class="main-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="us-new-york.html">US &amp; New York</a><a href="uk.html">UK</a><a href="canada.html">Canada</a><a href="australia.html">Australia</a><a href="singapore-malaysia.html">Singapore &amp; Malaysia</a><a href="world.html">World</a><a href="economy-tech.html">Economy &amp; Tech</a></nav></div></header><div class="ticker" aria-label="Breaking news"><div class="ticker-inner"><strong>BREAKING</strong><div class="ticker-items"><a href="index.html">Latest GBN news</a></div></div></div><main id="main"><article class="article"><div class="article-head"><p class="kicker">{html.escape(cname.upper())}</p><h1>{et}</h1><p class="standfirst">{html.escape(desc)}</p><p class="byline">By GBN Newsroom</p><time>{date_label} \u2022 GBN</time></div><div class="article-hero"><img src="{ei}" alt="{html.escape(title, quote=True)}" style="width:100%;height:auto;display:block"></div><div class="article-body">{paras}<p><a href="{html.escape(post.get('permalink_url',''), quote=True)}">Watch on Facebook</a></p></div></article></main><footer class="site-footer"><div class="footer-inner"><div class="logo">GB<span>N</span></div><nav class="footer-links" aria-label="Footer"><a href="about.html">About Us</a><a href="editorial-policy.html">Editorial Policy</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms</a><a href="contact.html">Contact Us</a></nav><p class="footer-note">GBN \u2013 Global Broadcast News. Follow <a href="https://www.facebook.com/GBNGlobalNews/">@GBNGlobalNews</a> on Facebook. Contact: <a href="mailto:gbn.globalbroadcastnews@gmail.com">gbn.globalbroadcastnews@gmail.com</a></p></div></footer></body></html>"""
+    (ROOT / slug).write_text(page)
+    seen.add(post["id"])
+    new_count += 1
+    add_to_listings(slug, title, img, cslug, cname, desc, short_date)
+    print("published", slug, cname)
+print("Published", new_count, "new article(s).")
+backfill_existing()
 state_file.write_text(json.dumps(sorted(seen)))
 # sitemap
-urls=["https://gbnglobalnews.github.io/"]+[f"https://gbnglobalnews.github.io/{p.name}" for p in sorted(ROOT.glob("*.html")) if p.name!="index.html"]
-sm='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+'\n'.join(f"<url><loc>{u}</loc><lastmod>{datetime.date.today()}</lastmod></url>" for u in urls)+"\n</urlset>\n"
-(ROOT/"sitemap.xml").write_text(sm)
+today = datetime.date.today().isoformat()
+urls = ["https://gbnglobalnews.github.io/"] + [f"https://gbnglobalnews.github.io/{p.name}" for p in sorted(ROOT.glob("*.html"))]
+sm = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>" for u in urls) + "\n</urlset>\n"
+(ROOT / "sitemap.xml").write_text(sm)
