@@ -1,5 +1,5 @@
 import os,json,re,urllib.request,html,datetime,pathlib
-PAGE_ID="61597570142298"; TOKEN=os.environ.get("FB_PAGE_TOKEN","")
+PAGE_ID="1455591074313352"; TOKEN=os.environ.get("FB_PAGE_TOKEN","")
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CATS=[("us-new-york","US & New York",r"#USNews|#NewYork|New York|United States|\bUSA\b"),("uk","UK",r"#UKNews|#London|London|United Kingdom|Britain"),("canada","Canada",r"#CanadaNews|Canada|Toronto"),("australia","Australia",r"#AustraliaNews|Australia|Sydney"),("singapore-malaysia","Singapore & Malaysia",r"#Singapore|#Malaysia|Singapore|Malaysia|Kuala Lumpur"),("economy-tech","Economy & Tech",r"#Tech|#Economy|economy|technology|stocks|market"),("world","World",r".*")]
 def cat(text):
