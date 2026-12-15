@@ -451,3 +451,10 @@ for _p in ROOT.glob('*.html'):
     if _n != _s:
         _p.write_text(_n)
 print('founding article graphics applied')
+# Fix double-escaped entities in generated article chrome cards.
+for _p in ROOT.glob('*.html'):
+    _s = _p.read_text()
+    _n = _s.replace('&amp;amp;', '&amp;').replace('&amp;#x27;', chr(39)).replace('&amp;#39;', chr(39)).replace('&amp;quot;', '&quot;')
+    if _n != _s:
+        _p.write_text(_n)
+print('article chrome entities fixed')
