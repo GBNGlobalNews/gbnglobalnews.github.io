@@ -375,3 +375,18 @@ if _index.exists():
             _s = _s.replace(_m.group(0), "", 1)
     _index.write_text(_s)
     print("final Latest sweep done")
+# Repair social meta tags and remove the three legacy text-only Latest items.
+for _p in ROOT.glob('*.html'):
+    _s = _p.read_text()
+    _m = re.search(r'<title>(.*?)</title>', _s, re.S)
+    if _m:
+        _t = re.sub(r'\s*[|]\s*GBN[^|]*$', '', _m.group(1)).strip().replace(chr(34), '&quot;')
+        _s = re.sub(r'<meta property="og:title"[^>]*>', '<meta property="og:title" content="' + _t + '">', _s, count=1)
+        _s = re.sub(r'<meta name="twitter:title"[^>]*>', '<meta name="twitter:title" content="' + _t + '">', _s, count=1)
+    _p.write_text(_s)
+if _index.exists():
+    _s = _index.read_text()
+    for _slug in ('trump-g20-ukraine', 'supreme-court-ten-commandments', 'warren-buffett-employees'):
+        _s = re.sub(r'<a[^>]*href="' + _slug + r'[.]html"[^>]*>(?:(?!</a>|<img).)*?LIVE(?:(?!</a>|<img).)*?</a>', '', _s, flags=re.S)
+    _index.write_text(_s)
+    print('meta repair and legacy Latest removal done')
