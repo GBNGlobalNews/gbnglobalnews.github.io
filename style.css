@@ -124,3 +124,9 @@ main{max-width:none!important;width:100%!important;padding-left:0!important;padd
 .slide .glass{align-self:stretch;margin:0 0 104px;padding:34px 36px;border-radius:0;border-left:0;display:flex;flex-direction:column;justify-content:center}
 .slide img{padding:0 0 104px}
 @media(max-width:760px){.slide .glass{margin:0 0 104px;padding:20px}.slide img{padding:0}}
+/* Latest News: wide cards, no scrollbar, no narrow columns */
+.latest-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:18px;overflow:visible;overflow-x:visible;overflow-y:visible;animation:none;scrollbar-width:none;padding:20px}
+.latest-track::-webkit-scrollbar{display:none;width:0;height:0}
+.latest-item{flex:none;width:auto;max-width:none;min-width:0;grid-template-columns:150px minmax(0,1fr);padding:16px;font-size:18px}
+.latest-item img{width:150px!important;height:112px!important}
+@media(max-width:760px){.latest-track{grid-template-columns:1fr;padding:16px}.latest-item{grid-template-columns:112px minmax(0,1fr);font-size:16px}.latest-item img{width:112px!important;height:92px!important}}
