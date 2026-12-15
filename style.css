@@ -206,3 +206,8 @@ main:has(>h1) img{max-width:100%;height:auto;border-radius:12px}
 
 
 
+
+main:has(>h1){max-width:900px!important;width:auto!important;margin:0 auto!important;padding-left:20px!important;padding-right:20px!important}
+@media(max-width:640px){main:has(>h1){padding-left:16px!important;padding-right:16px!important}}
+
+
