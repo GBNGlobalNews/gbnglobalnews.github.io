@@ -47,8 +47,6 @@ def card_html(slug, title, img, cname, desc):
             f'<p>{html.escape(desc)}</p></a></article>')
 
 def strip_stale(path, slug, title):
-    # Remove a listing entry for this article if it carries a wrong title
-    # (e.g. the filename), so it can be re-added correctly below.
     if not path.exists():
         return
     s = path.read_text()
@@ -66,16 +64,45 @@ def insert_after(path, marker, snippet, slug):
     path.write_text(s.replace(marker, marker + snippet, 1))
     return True
 
+def add_hero(slug, title, img, cname, desc, short_date):
+    # Rotating hero: the article image fills the big hero box as its
+    # background, with the title inside the glass frame over it.
+    index = ROOT / "index.html"
+    if not index.exists():
+        return
+    s = index.read_text()
+    marker = '<section class="hero-slider" aria-label="Top stories">'
+    if marker not in s or slug in s.split('<div class="hero-thumbs">')[0]:
+        return
+    s = s.replace('class="slide active"', 'class="slide"').replace('class="thumb active"', 'class="thumb"')
+    ei = html.escape(img, quote=True)
+    slide = (f'<article class="slide active" style="background-image:url(&quot;{ei}&quot;);background-size:cover;background-position:center">'
+             f'<img src="{ei}" alt="{html.escape(title, quote=True)}">'
+             f'<div class="glass"><p class="kicker">{html.escape(cname)}</p>'
+             f'<h2><a href="{slug}">{html.escape(title)}</a></h2>'
+             f'<p>{html.escape(desc)}</p><p>{short_date} \u2022 GBN</p></div></article>')
+    s = s.replace(marker, marker + slide, 1)
+    thumb = f'<button class="thumb active" data-slide="0"><small>{short_date}</small><br><strong>{html.escape(title)}</strong></button>'
+    s = s.replace('<div class="hero-thumbs">', '<div class="hero-thumbs">' + thumb, 1)
+    for extra in re.findall(r'<article class="slide[^"]*".*?</article>', s, re.S)[8:]:
+        s = s.replace(extra, "", 1)
+    for extra in re.findall(r'<button class="thumb[^"]*" data-slide="\d+">.*?</button>', s, re.S)[8:]:
+        s = s.replace(extra, "", 1)
+    counter = iter(range(100))
+    s = re.sub(r'data-slide="\d+"', lambda m: f'data-slide="{next(counter)}"', s)
+    index.write_text(s)
+
 def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
     strip_stale(ROOT / "index.html", slug, title)
     strip_stale(ROOT / f"{cslug}.html", slug, title)
+    add_hero(slug, title, img, cname, desc, short_date)
     # Homepage Latest News (with the Facebook image as a thumbnail).
     latest = (f'<a class="latest-item" href="{slug}">'
               f'<img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy" '
               f'style="width:120px;height:80px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:10px">'
               f'<span class="latest-date">{short_date} \u2022 LIVE</span> {html.escape(title)}</a>')
     insert_after(ROOT / "index.html", '<div class="latest-track">', latest, slug)
-    # Homepage Live Coverage card grid (first grid after that heading).
+    # Homepage live-grid card.
     index = ROOT / "index.html"
     if index.exists():
         s = index.read_text()
@@ -83,15 +110,15 @@ def add_to_listings(slug, title, img, cslug, cname, desc, short_date):
         if anchor in s:
             head, tail = s.split(anchor, 1)
             if ('<h3><a href="' + slug + '">') not in s:
-                live = f'<div class="live-item"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy"><div><span class="live-badge">\u25cf LIVE COVERAGE</span><h3><a href="{slug}">{html.escape(title)}</a></h3></div></div>'; tail = live + tail
+                live = f'<div class="live-item"><img src="{html.escape(img, quote=True)}" alt="{html.escape(title, quote=True)}" loading="lazy"><div><span class="live-badge">\u25cf LIVE COVERAGE</span><h3><a href="{slug}">{html.escape(title)}</a></h3></div></div>'
+                tail = live + tail
                 index.write_text(head + anchor + tail)
     # Section page card grid.
     insert_after(ROOT / f"{cslug}.html", '<div class="grid">', card_html(slug, title, img, cname, desc), slug)
 
 def backfill_existing():
     # Repair already-synced articles (truncated titles, missing hero image)
-    # and add any missing from homepage / section listings. Handles both the
-    # original simple template and the current article template.
+    # and add any missing from hero / homepage / section listings.
     found = []
     for p in sorted(ROOT.glob("*.html"), reverse=True):
         s = p.read_text()
@@ -141,7 +168,6 @@ print("Fetched", len(posts), "posts")
 state_file = ROOT / "scripts" / "synced.json"
 seen = set(json.loads(state_file.read_text())) if state_file.exists() else set()
 new_count = 0
-# Oldest first, so the newest article ends up first in every listing.
 for post in reversed(posts):
     if post["id"] in seen:
         continue
@@ -173,7 +199,6 @@ for post in reversed(posts):
 print("Published", new_count, "new article(s).")
 backfill_existing()
 state_file.write_text(json.dumps(sorted(seen)))
-# sitemap
 today = datetime.date.today().isoformat()
 urls = ["https://gbnglobalnews.github.io/"] + [f"https://gbnglobalnews.github.io/{p.name}" for p in sorted(ROOT.glob("*.html"))]
 sm = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>" for u in urls) + "\n</urlset>\n"
