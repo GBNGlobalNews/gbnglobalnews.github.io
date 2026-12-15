@@ -226,3 +226,4 @@ main section:first-of-type h2{font-size:clamp(24px,3vw,38px)!important;line-heig
 .latest-item,.latest-item a{min-width:0}.latest-item img{object-fit:contain!important;background:#07122e}
 .latest-item h3,.latest-item strong,.latest-item span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .latest-item p{display:none!important}
+main article img{object-fit:contain!important;background:#07122e}main article h2,main article h3{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}main article p{display:none!important}main section button{display:none!important}
