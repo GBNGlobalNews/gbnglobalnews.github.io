@@ -203,3 +203,27 @@ today = datetime.date.today().isoformat()
 urls = ["https://gbnglobalnews.github.io/"] + [f"https://gbnglobalnews.github.io/{p.name}" for p in sorted(ROOT.glob("*.html"))]
 sm = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>" for u in urls) + "\n</urlset>\n"
 (ROOT / "sitemap.xml").write_text(sm)
+# Deduplicate homepage listings by headline (keep first occurrence).
+_index = ROOT / "index.html"
+if _index.exists():
+    _s = _index.read_text()
+    def _norm(x):
+        return re.sub(r"[^a-z0-9]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x)).lower()).strip()
+    def _dedupe(pattern, keyfn):
+        global _s
+        seen_keys = set()
+        for m in list(re.finditer(pattern, _s, re.S)):
+            key = keyfn(m.group(0))
+            if key in seen_keys:
+                _s = _s.replace(m.group(0), "", 1)
+            else:
+                seen_keys.add(key)
+    _dedupe(r'<a class="latest-item" href="[^"]+">.*?</a>', lambda x: " ".join(_norm(x).split()[4:12]))
+    _dedupe(r'<article class="slide[^"]*".*?</article>', lambda x: _norm(re.search(r"<h[12]>(.*?)</h[12]>", x, re.S).group(1)) if re.search(r"<h[12]>(.*?)</h[12]>", x, re.S) else _norm(x)[:80])
+    _dedupe(r'<button class="thumb[^"]*" data-slide="\d+">.*?</button>', lambda x: _norm(re.search(r"<strong>(.*?)</strong>", x, re.S).group(1)) if "<strong>" in x else _norm(x))
+    _s = _s.replace('class="slide active"', 'class="slide"').replace('class="slide"', 'class="slide active"', 1)
+    _s = _s.replace('class="thumb active"', 'class="thumb"').replace('class="thumb"', 'class="thumb active"', 1)
+    _counter = iter(range(100))
+    _s = re.sub(r'data-slide="\d+"', lambda m: f'data-slide="{next(_counter)}"', _s)
+    _index.write_text(_s)
+    print("deduplicated homepage listings")
