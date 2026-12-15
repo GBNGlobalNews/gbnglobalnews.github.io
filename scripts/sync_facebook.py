@@ -458,3 +458,16 @@ for _p in ROOT.glob('*.html'):
     if _n != _s:
         _p.write_text(_n)
 print('article chrome entities fixed')
+
+for _p in ROOT.glob('*.html'):
+    _s = _p.read_text()
+    _n = _s.replace('style.css?v=20261215-14', 'style.css?v=20261215-16')
+    if _n != _s:
+        _p.write_text(_n)
+print('article stylesheet version bumped')
+
+
+
+
+
+
