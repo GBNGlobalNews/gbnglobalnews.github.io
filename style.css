@@ -120,3 +120,7 @@ main{max-width:none!important;width:100%!important;padding-left:0!important;padd
 .slide .glass{position:relative;left:auto;right:auto;bottom:auto;grid-column:1;grid-row:1;align-self:center;max-width:none;margin:28px 12px 118px 28px;background:rgba(5,15,40,.26);background-color:rgba(5,15,40,.26);-webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25);border:1px solid rgba(255,255,255,.38);border-radius:22px;box-shadow:0 18px 44px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35);color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.55)}
 .slide .glass a{color:#fff}
 @media(max-width:760px){.slide{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.slide img{grid-column:1;grid-row:1;padding:12px 12px 6px}.slide .glass{grid-column:1;grid-row:2;margin:6px 14px 118px;padding:18px}.slide .glass h1,.slide .glass h2{font-size:28px}}
+/* Story card itself is the full vertical half; image/Reel is the other. */
+.slide .glass{align-self:stretch;margin:0 0 104px;padding:34px 36px;border-radius:0;border-left:0;display:flex;flex-direction:column;justify-content:center}
+.slide img{padding:0 0 104px}
+@media(max-width:760px){.slide .glass{margin:0 0 104px;padding:20px}.slide img{padding:0}}
