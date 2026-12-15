@@ -367,3 +367,11 @@ if _index.exists():
             _s = _s.replace(_m.group(0), "", 1)
     _index.write_text(_s)
     print("dropped text-only Latest items")
+# Final sweep: remove any Latest anchor with LIVE label but no image.
+if _index.exists():
+    _s = _index.read_text()
+    for _m in list(re.finditer(r'<a[^>]*href="[^"]+\.html"[^>]*>.*?</a>', _s, re.S)):
+        if 'LIVE' in _m.group(0) and '<img' not in _m.group(0):
+            _s = _s.replace(_m.group(0), "", 1)
+    _index.write_text(_s)
+    print("final Latest sweep done")
