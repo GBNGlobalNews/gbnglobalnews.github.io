@@ -242,3 +242,51 @@ if _index.exists():
         _s = re.sub(r'<section[^>]*>(?:(?!</section>).)*?<h2>' + re.escape(_heading) + r'</h2>(?:(?!</section>).)*?</section>', "", _s, flags=re.S)
     _index.write_text(_s)
     print("cleaned homepage sections")
+# Homepage section blocks (UK / World / Economy & Tech / ...): insert each
+# synced article at the front of its homepage section grid, drop cards from
+# other categories that were left in that block, keep at most 4 cards.
+# Runs on every sync, so future articles update the homepage automatically.
+_HEADINGS = {"us-new-york": "US &amp; New York", "uk": "UK", "canada": "Canada",
+             "australia": "Australia", "singapore-malaysia": "Singapore &amp; Malaysia",
+             "economy-tech": "Economy &amp; Tech", "world": "World"}
+if _index.exists():
+    _s = _index.read_text()
+    for _p in sorted(ROOT.glob("*.html"), reverse=True):
+        _a = _p.read_text()
+        if "Watch on Facebook" not in _a and "View original GBN post" not in _a:
+            continue
+        _img_m = re.search(r'property="og:image" content="([^"]+)"', _a)
+        _img = html.unescape(_img_m.group(1)) if _img_m else "og-image.jpg"
+        _body_m = (re.search(r'<div class="article-body">\s*<p>(.*?)</p>', _a, re.S)
+                   or re.search(r'<img[^>]+>\s*<p>(.*?)</p>', _a, re.S)
+                   or re.search(r'name="description" content="([^"]+)"', _a))
+        _first = html.unescape(re.sub(r"<[^>]+>", "", _body_m.group(1))) if _body_m else _p.stem.replace("-", " ")
+        _title = clean_title(_first)
+        _kick_m = re.search(r'<p class="kicker">([^<]+)</p>', _a)
+        _kicker = html.unescape(_kick_m.group(1)).strip() if _kick_m else "World"
+        _cslug = SECTION_BY_KICKER.get(_kicker.upper(), "world")
+        if "global update" in _title.lower() or _p.name.startswith("breaking-news-gbn"):
+            _cslug = "world"
+        _cname = next((n for sl, n, _ in CATS if sl == _cslug), "World")
+        _heading = _HEADINGS[_cslug]
+        _card = card_html(_p.name, _title, _img, _cname, excerpt(_first))
+        _h = _s.find(f"<h2>{_heading}</h2>")
+        if _h == -1:
+            _block = (f'<section class="section"><div class="section-head"><h2>{_heading}</h2>'
+                      f'<a href="{_cslug}.html">More \u203a</a></div><div class="grid">{_card}</div></section>')
+            _s = _s.replace("</main>", _block + "</main>", 1)
+            continue
+        _start = _s.rfind("<section", 0, _h)
+        _end = _s.find("</section>", _h) + len("</section>")
+        _seg = _s[_start:_end]
+        for _m in list(re.finditer(r'<article class="card">.*?</article>', _seg, re.S)):
+            _km = re.search(r'<p class="kicker">([^<]+)</p>', _m.group(0))
+            if _km and html.unescape(_km.group(1)).strip().upper() != _cname.upper():
+                _seg = _seg.replace(_m.group(0), "", 1)
+        if _p.name not in _seg and '<div class="grid">' in _seg:
+            _seg = _seg.replace('<div class="grid">', '<div class="grid">' + _card, 1)
+        for _extra in re.findall(r'<article class="card">.*?</article>', _seg, re.S)[4:]:
+            _seg = _seg.replace(_extra, "", 1)
+        _s = _s[:_start] + _seg + _s[_end:]
+    _index.write_text(_s)
+    print("updated homepage section blocks")
