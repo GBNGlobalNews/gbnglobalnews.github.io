@@ -317,3 +317,25 @@ for _f in ROOT.glob("*.html"):
     if _h != _orig:
         _f.write_text(_h)
         print("fixed images in", _f.name)
+# Replace gradient/logo placeholder images (any attribute order) with the
+# real story image, matched by alt text or by the linked article.
+for _f in ROOT.glob("*.html"):
+    _h = _f.read_text()
+    _orig = _h
+    def _swap_src(m):
+        _tag = m.group(0)
+        _alt_m = re.search(r'alt="([^"]*)"', _tag)
+        _alt = html.unescape(_alt_m.group(1)).lower() if _alt_m else ""
+        for _k, _v in _TITLE_IMG.items():
+            if _k in _alt and 'src="https://scontent' not in _tag:
+                return re.sub(r'src="[^"]*"', f'src="{_v}"', _tag, count=1)
+        return _tag
+    _h = re.sub(r'<img[^>]*>', _swap_src, _h)
+    for _file, _img in _STORY_IMG.items():
+        _h = re.sub(r'(<article class="live-item">)<img[^>]*>(<div><span class="live-badge">[^<]*</span><h3><a href="' + re.escape(_file) + r'")', r'\1<img src="' + _img + r'" alt="" loading="eager">\2', _h)
+        _h = re.sub(r'(<a[^>]*(?:class="latest-item"[^>]*href="' + re.escape(_file) + r'"|href="' + re.escape(_file) + r'"[^>]*class="latest-item")[^>]*>)(?!<img)', r'\1<img src="' + _img + r'" alt="" loading="eager">', _h)
+    if _f.name in _STORY_IMG:
+        _h = re.sub(r'src="og-image\.jpg"', f'src="{_STORY_IMG[_f.name]}"', _h, count=1)
+    if _h != _orig:
+        _f.write_text(_h)
+        print("replaced placeholder images in", _f.name)
