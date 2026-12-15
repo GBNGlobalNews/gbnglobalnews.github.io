@@ -218,3 +218,11 @@ main:has(>h1){max-width:900px!important;width:auto!important;margin:0 auto!impor
 .card p,.side-item p{display:none!important}
 .card h3{font-size:19px;line-height:1.25}.lead h1,.lead h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08}
 @media(max-width:900px){.hero{grid-template-columns:1fr}.side{margin-top:18px}}
+/* Hero slider + Latest cleanup */
+main section:first-of-type article{position:relative!important;inset:auto!important;transform:none!important;opacity:1!important;height:auto!important;min-height:0!important}
+main section:first-of-type button{display:none!important}
+main section:first-of-type img{width:100%!important;height:auto!important;max-height:620px;aspect-ratio:4/5;object-fit:contain!important;background:#07122e}
+main section:first-of-type h2{font-size:clamp(24px,3vw,38px)!important;line-height:1.12!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.latest-item,.latest-item a{min-width:0}.latest-item img{object-fit:contain!important;background:#07122e}
+.latest-item h3,.latest-item strong,.latest-item span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.latest-item p{display:none!important}
