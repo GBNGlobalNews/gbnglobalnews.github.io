@@ -339,3 +339,11 @@ for _f in ROOT.glob("*.html"):
     if _h != _orig:
         _f.write_text(_h)
         print("replaced placeholder images in", _f.name)
+# Legacy Latest items have no class and no thumbnail: give them the
+# premium card class and their story image.
+if _index.exists():
+    _s = _index.read_text()
+    for _file, _img in _STORY_IMG.items():
+        _s = re.sub(r'<a href="' + re.escape(_file) + r'"><time>', f'<a class="latest-item" href="{_file}"><img src="{_img}" alt="" loading="eager"><span class="latest-date">', _s)
+    _index.write_text(_s)
+    print("added legacy Latest thumbnails")
